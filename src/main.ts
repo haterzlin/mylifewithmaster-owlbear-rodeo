@@ -1,6 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk";
 import "./style.css";
-import { addAcquaintance, applyActionOutcome, applyFinaleOutcome, canEditLove, canEditServant, emptyState, epilogueOptions, normalizeState, poolSize, removeAcquaintance as removeAcquaintanceState, rollDice, validStartingStats } from "./state";
+import { addAcquaintance, applyActionOutcome, applyFinaleOutcome, canEditLove, canEditServant, emptyState, epilogueOptions, normalizeState, poolSize, removeAcquaintance as removeAcquaintanceState, rollDice, validStartingStats, wouldTriggerHorror } from "./state";
 import type { ActionKind, BonusKind, EpilogueKind, GameState, Servant } from "./state";
 
 const KEY = "com.mujzivotspanem/state";
@@ -312,8 +312,7 @@ async function runAction(servantId: string) {
   const opponentRoll = rollPool(opponent, "none");
   const tied = actorRoll.total === opponentRoll.total;
   const won = actorRoll.total > opponentRoll.total;
-  const predictedSelfHatred = servant.selfHatred + (won ? 1 : kind === "approach" ? 1 : 0);
-  const horror = !tied && predictedSelfHatred > totalLove(servant) + state.master.reason;
+  const horror = wouldTriggerHorror(servant, kind, won, tied, state.master.reason);
   const previousFatigue = new Map(state.servants.map((item) => [item.id, item.fatigue]));
   const next = await updateState((current) => {
     let updated = applyActionOutcome(current, servantId, kind, targetId, won, horror, helperId, tied);

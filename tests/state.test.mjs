@@ -13,6 +13,7 @@ import {
   removeAcquaintance,
   rollDice,
   validStartingStats,
+  wouldTriggerHorror,
 } from "../src/state.ts";
 
 const servant = {
@@ -144,6 +145,12 @@ test("Projev hrůzy zabrání zvýšení Sebenenávisti", () => {
   const state = { ...emptyState, servants: [{ ...servant, selfHatred: 3 }] };
   const result = applyActionOutcome(state, servant.id, "villainy", "npc", true, true);
   assert.equal(result.servants[0].selfHatred, 3);
+});
+
+test("úspěšné Sbližování nespustí Projev hrůzy bez zvýšení Sebenenávisti", () => {
+  const subject = { ...servant, selfHatred: 3, acquaintances: [{ id: "acq-1", name: "Mlynář", love: 0, description: "" }] };
+  assert.equal(wouldTriggerHorror(subject, "approach", true, false, 3), false);
+  assert.equal(wouldTriggerHorror(subject, "approach", false, false, 3), true);
 });
 
 test("neúspěšné Finále zvýší Únavu, úspěšné ho ukončí", () => {

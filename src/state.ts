@@ -156,6 +156,13 @@ export function epilogueOptions(servant: Servant, reason: number): EpilogueKind[
   return options;
 }
 
+export function wouldTriggerHorror(servant: Servant, kind: ActionKind, won: boolean, tied: boolean, reason: number) {
+  if (tied) return false;
+  const selfHatredIncrease = kind === "approach" ? !won : won;
+  const love = servant.acquaintances.reduce((sum, link) => sum + link.love, 0);
+  return servant.selfHatred + (selfHatredIncrease ? 1 : 0) > love + reason;
+}
+
 export function applyActionOutcome(state: GameState, servantId: string, kind: ActionKind, acquaintanceId: string, won: boolean, horror = false, helperId?: string, tied = false): GameState {
   if (tied) return structuredClone(state);
   const result = {
