@@ -117,6 +117,7 @@ function servantCard(servant: Servant) {
     <div class="grid">${stats}</div>
     <label>${t("Více než lidský", "More than human")}<textarea name="moreHuman" maxlength="2000" rows="2" ${editable ? "" : "disabled"}>${escapeHtml(servant.moreHuman)}</textarea></label>
     <label>${t("Méně než lidský", "Less than human")}<textarea name="lessHuman" maxlength="2000" rows="2" ${editable ? "" : "disabled"}>${escapeHtml(servant.lessHuman)}</textarea></label>
+    <p class="muted rules-hint">${t("Připomínka pravidel: Únava > Rozum = zajetí · Sebenenávist > Láska + Rozum = Projev hrůzy · Láska > Strach + Únava = Finále", "Rules reminder: Fatigue > Reason = captivity · Self-hatred > Love + Reason = Horror manifestation · Love > Fear + Fatigue = Finale")}</p>
     ${editable ? `<button data-save-servant="${escapeHtml(servant.id)}">${t("Uložit služebníka", "Save servant")}</button>` : `<small class="muted">${t("Postava jiného hráče", "Another player's character")}</small>`}
   </article>${acquaintanceCard(servant)}${editable ? actionCard(servant) : ""}`;
 }
