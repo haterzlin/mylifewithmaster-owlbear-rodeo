@@ -132,15 +132,20 @@ function servantCreationCard() {
 
 function acquaintanceCard(servant: Servant) {
   const editable = role === "GM" || servant.ownerId === playerId;
-  if (!editable) return "";
   const loveEditable = canEditLove(role);
   const linked = servant.acquaintances ?? [];
   const sortedLinked = [...linked].sort((a, b) => b.love - a.love);
   return `<section class="card acquaintances-section"><h2>${t("Známosti", "Acquaintances")}</h2>
     <table class="acquaintances"><thead><tr><th>${t("Jméno", "Name")}</th><th>${t("Láska", "Love")}</th><th></th></tr></thead><tbody>${sortedLinked.map((link) => {
       const title = escapeHtml(link.description || t("Bez popisu", "No description"));
-      const name = `<button class="acquaintance-link" data-edit-acquaintance="${escapeHtml(link.id)}" title="${title}" aria-label="${title}">${escapeHtml(link.name)}</button>`;
-      return `<tr><td>${name}</td><td><input class="love" type="number" min="0" value="${escapeHtml(String(link.love))}" data-love="${escapeHtml(servant.id)}" data-acquaintance="${escapeHtml(link.id)}" ${loveEditable ? "" : "disabled"} /></td><td><button class="remove-acquaintance" title="${t("Odebrat známost", "Remove acquaintance")}" data-remove-acquaintance="${escapeHtml(link.id)}">×</button></td></tr>`;
+      const name = editable
+        ? `<button class="acquaintance-link" data-edit-acquaintance="${escapeHtml(link.id)}" title="${title}" aria-label="${title}">${escapeHtml(link.name)}</button>`
+        : `<span title="${title}">${escapeHtml(link.name)}</span>`;
+      const love = editable && loveEditable
+        ? `<input class="love" type="number" min="0" value="${escapeHtml(String(link.love))}" data-love="${escapeHtml(servant.id)}" data-acquaintance="${escapeHtml(link.id)}" />`
+        : escapeHtml(String(link.love));
+      const remove = editable ? `<button class="remove-acquaintance" title="${t("Odebrat známost", "Remove acquaintance")}" data-remove-acquaintance="${escapeHtml(link.id)}">×</button>` : "";
+      return `<tr><td>${name}</td><td>${love}</td><td>${remove}</td></tr>`;
     }).join("")}</tbody></table>
     ${editable ? `<button data-new-acquaintance="${escapeHtml(servant.id)}">${t("Nová známost", "New acquaintance")}</button>` : ""}${editable ? `<button data-save-servant="${escapeHtml(servant.id)}">${t("Uložit změny", "Save changes")}</button>` : ""}
   </section>`;
