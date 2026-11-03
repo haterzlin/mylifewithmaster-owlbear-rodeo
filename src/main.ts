@@ -97,7 +97,8 @@ function masterCard() {
 function commandCard() {
   const servant = state.servants[0];
   const finaleReady = servant && totalLove(servant) > state.master.fear + servant.fatigue;
-  return `<section class="card"><h2>${t("Vzdorovat příkazu pána", "Defy the Master's command")}</h2><p id="command-finale-hint" class="muted">${finaleReady ? t("Úspěch vyvolá Finále.", "Success will trigger the Finale.") : t("Úspěch nevyvolá Finále.", "Success will not trigger the Finale.")}</p><label>${t("Cíl", "Target")}<select id="command-target">${state.servants.length ? state.servants.map((servant) => `<option value="${escapeHtml(servant.id)}">${escapeHtml(servant.name || t("Služebník bez jména", "Unnamed servant"))}</option>`).join("") : `<option disabled selected>${t("Nejdříve vytvoř služebníka", "Create a servant first")}</option>`}</select></label><label>${t("Bonus Pána", "Master bonus")}<select id="command-master-bonus"><option value="none">${t("Bez bonusové kostky", "No bonus die")}</option><option value="intimacy">${t("Intimita", "Intimacy")} (${die(4)})</option><option value="despair">${t("Zoufalství", "Despair")} (${die(6)})</option></select></label><label>${t("Bonus služebníka", "Servant bonus")}<select id="command-servant-bonus"><option value="none">${t("Bez bonusové kostky", "No bonus die")}</option><option value="intimacy">${t("Intimita", "Intimacy")} (${die(4)})</option><option value="despair">${t("Zoufalství", "Despair")} (${die(6)})</option><option value="honesty">${t("Upřímnost", "Honesty")} (${die(8)})</select></label><button id="run-command" ${state.servants.length ? "" : "disabled"}>${t("Hodit", "Roll")}</button>${state.finaleServantId ? `<button data-open-finale="${escapeHtml(state.finaleServantId)}">${t("Otevřít Finále", "Open Finale")}</button>` : ""}</section>`;
+  const helpers = state.servants.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name || t("Služebník bez jména", "Unnamed servant"))}</option>`).join("");
+  return `<section class="card"><h2>${t("Vzdorovat příkazu pána", "Defy the Master's command")}</h2><p id="command-finale-hint" class="muted">${finaleReady ? t("Úspěch vyvolá Finále.", "Success will trigger the Finale.") : t("Úspěch nevyvolá Finále.", "Success will not trigger the Finale.")}</p><label>${t("Cíl", "Target")}<select id="command-target">${state.servants.length ? state.servants.map((servant) => `<option value="${escapeHtml(servant.id)}">${escapeHtml(servant.name || t("Služebník bez jména", "Unnamed servant"))}</option>`).join("") : `<option disabled selected>${t("Nejdříve vytvoř služebníka", "Create a servant first")}</option>`}</select></label><label>${t("Pomocník", "Helper")}<select id="command-helper"><option value="">${t("Bez pomoci", "No help")}</option>${helpers}</select></label><label>${t("Bonus Pána", "Master bonus")}<select id="command-master-bonus"><option value="none">${t("Bez bonusové kostky", "No bonus die")}</option><option value="intimacy">${t("Intimita", "Intimacy")} (${die(4)})</option><option value="despair">${t("Zoufalství", "Despair")} (${die(6)})</option></select></label><label>${t("Bonus služebníka", "Servant bonus")}<select id="command-servant-bonus"><option value="none">${t("Bez bonusové kostky", "No bonus die")}</option><option value="intimacy">${t("Intimita", "Intimacy")} (${die(4)})</option><option value="despair">${t("Zoufalství", "Despair")} (${die(6)})</option><option value="honesty">${t("Upřímnost", "Honesty")} (${die(8)})</select></label><button id="run-command" ${state.servants.length ? "" : "disabled"}>${t("Hodit", "Roll")}</button>${state.finaleServantId ? `<button data-open-finale="${escapeHtml(state.finaleServantId)}">${t("Otevřít Finále", "Open Finale")}</button>` : ""}</section>`;
 }
 
 function feedCard() {
@@ -350,13 +351,17 @@ async function runCommand() {
   const servantId = document.querySelector<HTMLSelectElement>("#command-target")?.value;
   const servant = state.servants.find((item) => item.id === servantId);
   if (!servant) return;
+  const helperId = document.querySelector<HTMLSelectElement>("#command-helper")?.value || undefined;
+  const helper = helperId ? state.servants.find((item) => item.id === helperId) : undefined;
+  if (helper?.id === servant.id) return;
   const masterBonusValue = document.querySelector<HTMLSelectElement>("#command-master-bonus")?.value || "none";
   const servantBonusValue = document.querySelector<HTMLSelectElement>("#command-servant-bonus")?.value || "none";
   if (!["none", "intimacy", "despair"].includes(masterBonusValue) || !["none", "intimacy", "despair", "honesty"].includes(servantBonusValue)) return;
   const masterBonus = masterBonusValue as BonusKind;
   const servantBonus = servantBonusValue as BonusKind;
   const masterRoll = rollPool(poolSize(state.master.fear + servant.selfHatred), masterBonus);
-  const servantRoll = rollPool(poolSize(totalLove(servant) - servant.fatigue), servantBonus);
+  const helperDice = helper ? poolSize(totalLove(helper) - helper.fatigue) : 0;
+  const servantRoll = rollPool(poolSize(totalLove(servant) - servant.fatigue) + helperDice, servantBonus);
   const tied = masterRoll.total === servantRoll.total;
   const won = masterRoll.total > servantRoll.total;
   const finale = !tied && !won && totalLove(servant) > state.master.fear + servant.fatigue;
@@ -364,8 +369,11 @@ async function runCommand() {
     if (!await updateState((current) => ({ ...current, finaleServantId: servant.id }))) return;
   }
   await publish(() => {
-    const consequence = tied ? t("Remíza, příkaz je přerušen", "Tie, the command is interrupted") : finale ? `${servant.name} ${t("se vzepřel Pánovi – začíná Finále", "defied the Master – Finale begins")}` : won ? `${servant.name} ${t("musí uposlechnout Pánův příkaz", "must obey the Master's command")}` : `${servant.name} ${t("se příkazu vzepřel", "defied the command")}${t(", Finále nezačalo, protože služebník má příliš nízkou Lásku", ", Finale did not start because the servant's Love is too low")}`;
-    return `**${t("Pán přikazuje", "The Master commands")} ${servant.name}.**\n${rollLine(t("Pán hází", "Master rolls"), t("Strach + Sebenenávist", "Fear + Self-hatred"), `${state.master.fear} + ${servant.selfHatred}`, masterRoll, masterBonus)}\n${rollLine(`${servant.name} ${t("hází", "rolls")}`, t("Láska − Únava", "Love − Fatigue"), `${totalLove(servant)} - ${servant.fatigue}`, servantRoll, servantBonus)}\n${masterRoll.total} ${tied ? "=" : won ? ">" : "<"} ${servantRoll.total} -> **${consequence}.**`;
+    const helperConsequence = helper && won ? `; ${helper.name} ${t("musí uposlechnout tentýž příkaz", "must obey the same command")}` : "";
+    const consequence = tied ? t("Remíza, příkaz je přerušen", "Tie, the command is interrupted") : finale ? `${servant.name} ${t("se vzepřel Pánovi – začíná Finále", "defied the Master – Finale begins")}` : won ? `${servant.name} ${t("musí uposlechnout Pánův příkaz", "must obey the Master's command")}${helperConsequence}` : `${servant.name} ${t("se příkazu vzepřel", "defied the command")}${t(", Finále nezačalo, protože služebník má příliš nízkou Lásku", ", Finale did not start because the servant's Love is too low")}`;
+    const helperText = helper ? ` + ${t("pomoc", "help")} ${helper.name}` : "";
+    const helperValues = helper ? ` + ${helperDice}` : "";
+    return `**${t("Pán přikazuje", "The Master commands")} ${servant.name}.**\n${rollLine(t("Pán hází", "Master rolls"), t("Strach + Sebenenávist", "Fear + Self-hatred"), `${state.master.fear} + ${servant.selfHatred}`, masterRoll, masterBonus)}\n${rollLine(`${servant.name} ${t("hází", "rolls")}`, t("Láska − Únava", "Love − Fatigue") + helperText, `${totalLove(servant)} - ${servant.fatigue}${helperValues}`, servantRoll, servantBonus)}\n${masterRoll.total} ${tied ? "=" : won ? ">" : "<"} ${servantRoll.total} -> **${consequence}.**`;
   });
 }
 
@@ -501,7 +509,13 @@ function bindEvents() {
     const servant = state.servants.find((item) => item.id === (event.currentTarget as HTMLSelectElement).value);
     const hint = document.querySelector<HTMLElement>("#command-finale-hint");
     if (hint) hint.textContent = servant && totalLove(servant) > state.master.fear + servant.fatigue ? t("Úspěch vyvolá Finále.", "Success will trigger the Finale.") : t("Úspěch nevyvolá Finále.", "Success will not trigger the Finale.");
+    const helper = document.querySelector<HTMLSelectElement>("#command-helper");
+    if (helper) {
+      [...helper.options].forEach((option) => { option.hidden = option.value === (event.currentTarget as HTMLSelectElement).value; });
+      if (helper.value === (event.currentTarget as HTMLSelectElement).value) helper.value = "";
+    }
   });
+  document.querySelector<HTMLSelectElement>("#command-target")?.dispatchEvent(new Event("change"));
   document.querySelector("#new-servant")?.addEventListener("click", () => {
     const own = state.servants.find((servant) => servant.ownerId === playerId);
     if (own) { view = { kind: "servant", id: own.id }; render(); }
