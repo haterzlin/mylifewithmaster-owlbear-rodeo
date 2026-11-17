@@ -1,10 +1,11 @@
 import OBR from "@owlbear-rodeo/sdk";
 import "./style.css";
-import { addAcquaintance, applyActionOutcome, applyFinaleOutcome, canEditLove, canEditServant, emptyState, epilogueOptions, normalizeState, poolSize, removeAcquaintance as removeAcquaintanceState, rollDice, validStartingStats, wouldTriggerHorror } from "./state";
+import { addAcquaintance, applyActionOutcome, applyFinaleOutcome, canEditLove, canEditServant, emptyState, epilogueOptions, mergeStateChanges, normalizeState, poolSize, removeAcquaintance as removeAcquaintanceState, rollDice, validStartingStats, wouldTriggerHorror } from "./state";
 import type { ActionKind, BonusKind, EpilogueKind, GameState, Servant } from "./state";
 
 const KEY = "com.mujzivotspanem/state";
 const MAX_METADATA_BYTES = 12_000;
+const MAX_SAVE_ATTEMPTS = 3;
 const app = document.querySelector<HTMLDivElement>("#app")!;
 
 let state = structuredClone(emptyState);
@@ -198,21 +199,36 @@ function inputNumber(value: string) {
 
 async function updateState(update: (current: GameState) => GameState) {
   try {
-    const metadata = await OBR.room.getMetadata();
-    const current = normalizeState(metadata[KEY] as Partial<GameState> | undefined);
-    const next = update(structuredClone(current));
-    if (new TextEncoder().encode(JSON.stringify(next)).byteLength > MAX_METADATA_BYTES) {
-      window.alert(t("Stav hry je příliš velký. Zkrať některý z popisů.", "The game state is too large. Shorten one of the descriptions."));
-      return null;
+    for (let attempt = 0; attempt < MAX_SAVE_ATTEMPTS; attempt += 1) {
+      const metadata = await OBR.room.getMetadata();
+      const current = normalizeState(metadata[KEY] as Partial<GameState> | undefined);
+      const changed = update(structuredClone(current));
+      const latestMetadata = await OBR.room.getMetadata();
+      const next = mergeStateChanges(current, changed, normalizeState(latestMetadata[KEY] as Partial<GameState> | undefined));
+      if (new TextEncoder().encode(JSON.stringify(next)).byteLength > MAX_METADATA_BYTES) {
+        window.alert(t("Stav hry je příliš velký. Zkrať některý z popisů.", "The game state is too large. Shorten one of the descriptions."));
+        return null;
+      }
+      await OBR.room.setMetadata({ [KEY]: next });
+      const confirmed = normalizeState((await OBR.room.getMetadata())[KEY] as Partial<GameState> | undefined);
+      if (JSON.stringify(confirmed) === JSON.stringify(next)) {
+        state = confirmed;
+        return confirmed;
+      }
     }
-    await OBR.room.setMetadata({ [KEY]: next });
-    state = next;
-    return next;
+    window.alert(t("Změny se nepodařilo bezpečně uložit. Zkus to znovu.", "The changes could not be saved safely. Try again."));
+    return null;
   } catch (error) {
     console.error("Failed to save room state", error);
     window.alert(t("Změny se nepodařilo uložit.", "The changes could not be saved."));
     return null;
   }
+}
+
+async function refreshState() {
+  const metadata = await OBR.room.getMetadata();
+  state = normalizeState(metadata[KEY] as Partial<GameState> | undefined);
+  return state;
 }
 
 async function publish(build: () => string) {
@@ -256,6 +272,7 @@ function rollLine(prefix: string, expression: string, values: string, roll: Retu
 }
 
 async function runAction(servantId: string) {
+  await refreshState();
   const servant = state.servants.find((item) => item.id === servantId);
   if (!servant || !canEditServant(role, playerId, servant)) return;
   const safeServantId = selectorValue(servantId);
@@ -349,6 +366,7 @@ async function runAction(servantId: string) {
 
 async function runCommand() {
   if (role !== "GM") return;
+  await refreshState();
   const servantId = document.querySelector<HTMLSelectElement>("#command-target")?.value;
   const servant = state.servants.find((item) => item.id === servantId);
   if (!servant) return;
@@ -379,6 +397,7 @@ async function runCommand() {
 }
 
 async function runFinale(id: string) {
+  await refreshState();
   if (state.finaleServantId !== id) return;
   const servant = state.servants.find((item) => item.id === id);
   if (!servant || !canEditServant(role, playerId, servant)) return;
@@ -425,7 +444,14 @@ async function saveServant(id: string) {
   };
   if (!await updateState((current) => ({
     ...current,
-    servants: current.servants.map((item) => item.id === id ? { ...item, ...next } : item),
+    servants: current.servants.map((item) => item.id === id ? {
+      ...item,
+      ...next,
+      acquaintances: item.acquaintances.map((link) => {
+        const edited = next.acquaintances.find((candidate) => candidate.id === link.id);
+        return edited && edited.love !== link.love ? { ...link, love: edited.love } : link;
+      }),
+    } : item),
   }))) return;
   const changes: FeedEntry[] = [];
   if (servant.selfHatred !== next.selfHatred) changes.push({ cs: `Sebenenávist ${servant.selfHatred} → ${next.selfHatred}`, en: `Self-hatred ${servant.selfHatred} → ${next.selfHatred}` });

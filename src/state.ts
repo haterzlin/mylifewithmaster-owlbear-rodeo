@@ -98,6 +98,47 @@ export function normalizeState(value: Partial<GameState> | undefined): GameState
   };
 }
 
+function sameValue(left: unknown, right: unknown) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function mergeRecord<T extends Record<string, any>>(base: T, changed: T, latest: T): T {
+  const merged = { ...latest } as Record<string, any>;
+  Object.keys(changed).forEach((key) => {
+    if (!sameValue(changed[key], base[key])) merged[key] = changed[key];
+  });
+  return merged as T;
+}
+
+function mergeById<T extends { id: string }>(base: T[], changed: T[], latest: T[], mergeItem: (base: T, changed: T, latest: T) => T): T[] {
+  const result = [...latest];
+  base.forEach((baseItem) => {
+    const changedItem = changed.find((item) => item.id === baseItem.id);
+    const latestIndex = result.findIndex((item) => item.id === baseItem.id);
+    if (!changedItem) {
+      if (latestIndex >= 0 && sameValue(result[latestIndex], baseItem)) result.splice(latestIndex, 1);
+    } else if (latestIndex >= 0) {
+      result[latestIndex] = mergeItem(baseItem, changedItem, result[latestIndex]);
+    }
+  });
+  changed.filter((item) => !base.some((baseItem) => baseItem.id === item.id)).forEach((item) => {
+    if (!result.some((latestItem) => latestItem.id === item.id)) result.push(item);
+  });
+  return result;
+}
+
+export function mergeStateChanges(base: GameState, changed: GameState, latest: GameState): GameState {
+  const merged = mergeRecord(base, changed, latest);
+  merged.master = mergeRecord(base.master, changed.master, latest.master);
+  merged.servants = mergeById(base.servants, changed.servants, latest.servants, (baseServant, changedServant, latestServant) => {
+    const servant = mergeRecord(baseServant, changedServant, latestServant);
+    servant.acquaintances = mergeById(baseServant.acquaintances, changedServant.acquaintances, latestServant.acquaintances, (baseAcquaintance, changedAcquaintance, latestAcquaintance) => mergeRecord(baseAcquaintance, changedAcquaintance, latestAcquaintance));
+    return servant;
+  });
+  if (sameValue(changed.finaleServantId, base.finaleServantId)) merged.finaleServantId = latest.finaleServantId;
+  return merged;
+}
+
 export function canEditServant(role: Role, playerId: string, servant: Servant) {
   return role === "GM" || servant.ownerId === playerId;
 }

@@ -8,6 +8,7 @@ import {
   canEditServant,
   emptyState,
   epilogueOptions,
+  mergeStateChanges,
   normalizeState,
   poolSize,
   removeAcquaintance,
@@ -112,6 +113,27 @@ test("odstranění známosti smaže pouze záznam vybraného služebníka", () =
   ] };
   const result = removeAcquaintance(state, servant.id, "acq-1");
   assert.deepEqual(result.servants.map((item) => item.acquaintances), [[], [{ id: "acq-1", name: "Mlynář", love: 1, description: "" }]]);
+});
+
+test("sloučení změn zachová souběžné změny Pána, služebníka a známosti", () => {
+  const base = { ...emptyState, master: { ...emptyState.master }, servants: [{ ...servant, acquaintances: [{ id: "acq-1", name: "Mlynář", love: 1, description: "Původní popis" }] }] };
+  const changed = { ...base, master: { ...base.master, fear: 3 }, servants: [{ ...base.servants[0], selfHatred: 4, acquaintances: [{ ...base.servants[0].acquaintances[0], description: "Nový popis" }] }] };
+  const latest = { ...base, master: { ...base.master, reason: 2 }, servants: [{ ...base.servants[0], fatigue: 2, acquaintances: [{ ...base.servants[0].acquaintances[0], love: 3 }] }] };
+  const result = mergeStateChanges(base, changed, latest);
+  assert.deepEqual(result.master, { ...emptyState.master, reason: 2, fear: 3 });
+  assert.equal(result.servants[0].selfHatred, 4);
+  assert.equal(result.servants[0].fatigue, 2);
+  assert.equal(result.servants[0].acquaintances[0].love, 3);
+  assert.equal(result.servants[0].acquaintances[0].description, "Nový popis");
+});
+
+test("sloučení nerozbije souběžné přidání ani úpravu známosti", () => {
+  const link = { id: "acq-1", name: "Mlynář", love: 1, description: "" };
+  const base = { ...emptyState, servants: [{ ...servant, acquaintances: [link] }] };
+  const changed = { ...base, servants: [{ ...base.servants[0], acquaintances: [] }] };
+  const latest = { ...base, servants: [{ ...base.servants[0], acquaintances: [link, { id: "acq-2", name: "Kovář", love: 0, description: "" }] }] };
+  assert.deepEqual(mergeStateChanges(base, changed, latest).servants[0].acquaintances.map(({ id }) => id), ["acq-2"]);
+  assert.deepEqual(mergeStateChanges(base, { ...base, servants: [{ ...base.servants[0], acquaintances: [{ ...link, name: "Starý Mlynář" }] }] }, latest).servants[0].acquaintances.map(({ name }) => name), ["Starý Mlynář", "Kovář"]);
 });
 
 test("hod k4 ignoruje čtyřky a nikdy nevytvoří prázdnou hromádku", () => {
