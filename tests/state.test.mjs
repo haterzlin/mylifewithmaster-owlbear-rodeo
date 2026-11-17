@@ -73,8 +73,8 @@ test("počáteční body musí být přesně tři celé nezáporné body", () =>
 
 test("nová známost se uloží pouze vybranému služebníkovi", () => {
   const state = { ...emptyState, servants: [{ ...servant }, { ...servant, id: "servant-2", ownerId: "player-2" }] };
-  const result = addAcquaintance(state, servant.id, { id: "acq-1", name: "Mlynář" });
-  assert.deepEqual(result.servants[0].acquaintances, [{ id: "acq-1", name: "Mlynář", love: 0, description: "" }]);
+  const result = addAcquaintance(state, servant.id, { id: "acq-1", name: "Mlynář", description: "Připomíná mi otce." });
+  assert.deepEqual(result.servants[0].acquaintances, [{ id: "acq-1", name: "Mlynář", love: 0, description: "Připomíná mi otce." }]);
   assert.deepEqual(result.servants[1].acquaintances, []);
 });
 

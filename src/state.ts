@@ -111,12 +111,12 @@ export function validStartingStats(selfHatred: number, fatigue: number) {
     && selfHatred >= 0 && fatigue >= 0 && selfHatred + fatigue === 3;
 }
 
-export function addAcquaintance(state: GameState, servantId: string, acquaintance: { id: string; name: string }): GameState {
+export function addAcquaintance(state: GameState, servantId: string, acquaintance: { id: string; name: string; description: string }): GameState {
   return {
     ...structuredClone(state),
     servants: state.servants.map((servant) => servant.id !== servantId ? servant : ({
       ...servant,
-      acquaintances: [...servant.acquaintances, { ...acquaintance, love: 0, description: "" }],
+      acquaintances: [...servant.acquaintances, { ...acquaintance, love: 0 }],
     })),
   };
 }

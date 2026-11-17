@@ -117,7 +117,7 @@ function servantCard(servant: Servant) {
     <div class="grid">${stats}</div>
     <label>${t("Více než lidský", "More than human")}<textarea name="moreHuman" maxlength="2000" rows="2" ${editable ? "" : "disabled"}>${escapeHtml(servant.moreHuman)}</textarea></label>
     <label>${t("Méně než lidský", "Less than human")}<textarea name="lessHuman" maxlength="2000" rows="2" ${editable ? "" : "disabled"}>${escapeHtml(servant.lessHuman)}</textarea></label>
-    <p class="muted rules-hint">${t("Připomínka pravidel: Únava > Rozum = zajetí · Sebenenávist > Láska + Rozum = Projev hrůzy · Láska > Strach + Únava = Finále", "Rules reminder: Fatigue > Reason = captivity · Self-hatred > Love + Reason = Horror manifestation · Love > Fear + Fatigue = Finale")}</p>
+    <ul class="muted rules-hint"><li>${t("Únava > Rozum = zajetí", "Fatigue > Reason = captivity")}</li><li>${t("Sebenenávist > Láska + Rozum = Projev hrůzy", "Self-hatred > Love + Reason = Horror manifestation")}</li><li>${t("Láska > Strach + Únava = Finále", "Love > Fear + Fatigue = Finale")}</li></ul>
     ${editable ? `<button data-save-servant="${escapeHtml(servant.id)}">${t("Uložit služebníka", "Save servant")}</button>` : `<small class="muted">${t("Postava jiného hráče", "Another player's character")}</small>`}
   </article>${acquaintanceCard(servant)}${editable ? actionCard(servant) : ""}`;
 }
@@ -448,7 +448,7 @@ async function saveAcquaintance(servantId: string, acquaintanceId?: string) {
   const description = formValue("#acquaintance-description");
   const previous = acquaintanceId ? servant.acquaintances.find((item) => item.id === acquaintanceId) : undefined;
   if (acquaintanceId && !previous) return;
-  const next = acquaintanceId ? { ...previous!, name } : { id: crypto.randomUUID(), name, love: 0, description: "" };
+  const next = acquaintanceId ? { ...previous!, name } : { id: crypto.randomUUID(), name, love: 0, description };
   if (!await updateState((current) => {
     if (!acquaintanceId) return addAcquaintance(current, servantId, next);
     return { ...current, servants: current.servants.map((item) => item.id === servantId ? { ...item, acquaintances: item.acquaintances.map((item) => item.id === acquaintanceId ? { ...item, name, description } : item) } : item) };
