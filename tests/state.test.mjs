@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   addAcquaintance,
+  addFeedEntry,
   applyFinaleOutcome,
   applyActionOutcome,
   canEditLove,
@@ -10,6 +11,7 @@ import {
   epilogueOptions,
   mergeStateChanges,
   normalizeState,
+  normalizeFeed,
   poolSize,
   removeAcquaintance,
   rollDice,
@@ -32,6 +34,13 @@ test("normalizace doplní výchozí hodnoty a prázdné známosti", () => {
   const state = normalizeState({ servants: [{ ...servant }] });
   assert.deepEqual(state.master, emptyState.master);
   assert.deepEqual(state.servants[0].acquaintances, []);
+});
+
+test("záznam hry se sloučí bez duplicit a omezí na deset položek", () => {
+  const entries = Array.from({ length: 10 }, (_, index) => ({ id: `id-${index}`, createdAt: index, cs: `cs-${index}`, en: `en-${index}` }));
+  assert.equal(addFeedEntry(entries, entries[4])[0].id, "id-4");
+  assert.equal(addFeedEntry(entries, { id: "id-10", createdAt: 10, cs: "cs-10", en: "en-10" }).length, 10);
+  assert.deepEqual(normalizeFeed([{ id: "a", cs: "A", en: "A" }, { id: "a", cs: "dup", en: "dup" }]), [{ id: "a", createdAt: 0, cs: "A", en: "A" }]);
 });
 
 test("normalizace odmítne poškozené typy a omezí čísla", () => {

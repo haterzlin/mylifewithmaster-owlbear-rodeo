@@ -19,6 +19,8 @@ export type GameState = {
   finaleServantId?: string;
 };
 
+export type FeedEntry = { id: string; createdAt: number; cs: string; en: string };
+
 export type ActionKind = "violence" | "villainy" | "approach";
 export type BonusKind = "none" | "intimacy" | "despair" | "honesty";
 
@@ -32,6 +34,7 @@ export const emptyState: GameState = {
 
 const MAX_NUMBER = 100;
 const MAX_TEXT = 2_000;
+const MAX_FEED_ENTRIES = 10;
 
 function record(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {};
@@ -48,6 +51,21 @@ function number(value: unknown, fallback = 0) {
 function id(value: unknown, fallback: string) {
   const result = text(value).trim();
   return result.slice(0, 100) || fallback;
+}
+
+export function normalizeFeed(value: unknown): FeedEntry[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const entry = record(item);
+    const cs = text(entry.cs);
+    const en = text(entry.en);
+    if (!cs || !en) return [];
+    return [{ id: id(entry.id, `${cs}:${en}`), createdAt: typeof entry.createdAt === "number" && Number.isFinite(entry.createdAt) ? entry.createdAt : 0, cs, en }];
+  }).filter((entry, index, entries) => entries.findIndex((item) => item.id === entry.id) === index).sort((left, right) => right.createdAt - left.createdAt).slice(0, MAX_FEED_ENTRIES);
+}
+
+export function addFeedEntry(feed: FeedEntry[], entry: FeedEntry): FeedEntry[] {
+  return [entry, ...feed.filter((item) => item.id !== entry.id)].slice(0, MAX_FEED_ENTRIES);
 }
 
 export function normalizeState(value: Partial<GameState> | undefined): GameState {

@@ -1,9 +1,11 @@
 import OBR from "@owlbear-rodeo/sdk";
 import "./style.css";
-import { addAcquaintance, applyActionOutcome, applyFinaleOutcome, canEditLove, canEditServant, emptyState, epilogueOptions, mergeStateChanges, normalizeState, poolSize, removeAcquaintance as removeAcquaintanceState, rollDice, validStartingStats, wouldTriggerHorror } from "./state";
-import type { ActionKind, BonusKind, EpilogueKind, GameState, Servant } from "./state";
+import { addAcquaintance, addFeedEntry, applyActionOutcome, applyFinaleOutcome, canEditLove, canEditServant, emptyState, epilogueOptions, mergeStateChanges, normalizeFeed, normalizeState, poolSize, removeAcquaintance as removeAcquaintanceState, rollDice, validStartingStats, wouldTriggerHorror } from "./state";
+import type { ActionKind, BonusKind, EpilogueKind, FeedEntry, GameState, Servant } from "./state";
 
 const KEY = "com.mujzivotspanem/state";
+const FEED_KEY = "com.mujzivotspanem/feed";
+const FEED_PREFIX = "com.mujzivotspanem/feed/";
 const MAX_METADATA_BYTES = 12_000;
 const MAX_SAVE_ATTEMPTS = 3;
 const app = document.querySelector<HTMLDivElement>("#app")!;
@@ -11,7 +13,6 @@ const app = document.querySelector<HTMLDivElement>("#app")!;
 let state = structuredClone(emptyState);
 let role: "GM" | "PLAYER" = "PLAYER";
 let playerId = "local";
-type FeedEntry = { cs: string; en: string };
 let feed: FeedEntry[] = [];
 let finaleCompleted = false;
 let view: { kind: "master" } | { kind: "servant"; id: string } | { kind: "acquaintance"; servantId: string; acquaintanceId?: string } | { kind: "finale"; servantId: string } | { kind: "create-servant" } | null = null;
@@ -238,10 +239,43 @@ async function publish(build: () => string) {
   language = "en";
   const en = build();
   language = originalLanguage;
-  const entry = { cs: cs.slice(0, 2_000), en: en.slice(0, 2_000) };
-  feed = [entry, ...feed].slice(0, 20);
+  const entry = { id: crypto.randomUUID(), createdAt: Date.now(), cs: cs.slice(0, 2_000), en: en.slice(0, 2_000) };
+  await saveFeedEntry(entry);
+  feed = addFeedEntry(feed, entry);
   render();
-  await OBR.broadcast.sendMessage(KEY, JSON.stringify(entry), { destination: "REMOTE" });
+  try {
+    await OBR.broadcast.sendMessage(KEY, JSON.stringify(entry), { destination: "REMOTE" });
+  } catch (error) {
+    console.error("Nepodařilo se odeslat záznam hry ostatním hráčům.", error);
+  }
+}
+
+async function saveFeedEntry(entry: FeedEntry) {
+  try {
+    await OBR.room.setMetadata({ [`${FEED_PREFIX}${entry.id}`]: entry });
+    await trimFeedMetadata();
+  } catch (error) {
+    console.error("Nepodařilo se uložit záznam hry do metadat místnosti.", error);
+  }
+}
+
+async function trimFeedMetadata() {
+  const metadata = await OBR.room.getMetadata();
+  const entries = Object.entries(metadata).filter(([key]) => key.startsWith(FEED_PREFIX));
+  const keep = feedFromMetadata(metadata).slice(0, 10);
+  const keepIds = new Set(keep.map((entry) => entry.id));
+  const update: Record<string, unknown> = {};
+  keep.forEach((entry) => { if (!metadata[`${FEED_PREFIX}${entry.id}`]) update[`${FEED_PREFIX}${entry.id}`] = entry; });
+  entries.forEach(([key]) => { if (!keepIds.has(key.slice(FEED_PREFIX.length))) update[key] = undefined; });
+  if (metadata[FEED_KEY] !== undefined) update[FEED_KEY] = undefined;
+  if (Object.keys(update).length) await OBR.room.setMetadata(update);
+}
+
+function feedFromMetadata(metadata: Record<string, unknown>) {
+  const individualEntries = Object.entries(metadata)
+    .filter(([key]) => key.startsWith(FEED_PREFIX))
+    .map(([, value]) => value);
+  return normalizeFeed([...(Array.isArray(metadata[FEED_KEY]) ? metadata[FEED_KEY] : []), ...individualEntries]);
 }
 
 function totalLove(servant: Servant) {
@@ -453,7 +487,7 @@ async function saveServant(id: string) {
       }),
     } : item),
   }))) return;
-  const changes: FeedEntry[] = [];
+  const changes: { cs: string; en: string }[] = [];
   if (servant.selfHatred !== next.selfHatred) changes.push({ cs: `Sebenenávist ${servant.selfHatred} → ${next.selfHatred}`, en: `Self-hatred ${servant.selfHatred} → ${next.selfHatred}` });
   if (servant.fatigue !== next.fatigue) changes.push({ cs: `Únava ${servant.fatigue} → ${next.fatigue}`, en: `Fatigue ${servant.fatigue} → ${next.fatigue}` });
   servant.acquaintances.forEach((link) => {
@@ -573,16 +607,22 @@ async function start() {
   role = await OBR.player.getRole();
   const metadata = await OBR.room.getMetadata();
   state = normalizeState(metadata[KEY] as Partial<GameState> | undefined);
+  feed = feedFromMetadata(metadata);
   if (!metadata[KEY]) await OBR.room.setMetadata({ [KEY]: state });
   render();
-  OBR.room.onMetadataChange((metadata) => { state = normalizeState(metadata[KEY] as Partial<GameState> | undefined); render(); });
+  OBR.room.onMetadataChange((metadata) => {
+    state = normalizeState(metadata[KEY] as Partial<GameState> | undefined);
+    feed = feedFromMetadata(metadata);
+    render();
+  });
   OBR.player.onChange(async (player) => { playerId = player.id; role = await OBR.player.getRole(); render(); });
   OBR.broadcast.onMessage(KEY, (event) => {
     if (typeof event.data !== "string") return;
     if (event.data.length > 10_000) return;
     try {
       const entry = JSON.parse(event.data) as FeedEntry;
-      if (typeof entry.cs === "string" && typeof entry.en === "string" && entry.cs.length <= 2_000 && entry.en.length <= 2_000) feed = [entry, ...feed].slice(0, 20);
+      const normalized = normalizeFeed([entry])[0];
+      if (normalized) feed = addFeedEntry(feed, normalized);
     } catch {
       // Ignore feed messages from older plugin versions.
     }

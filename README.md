@@ -57,13 +57,14 @@ integration tests are not included yet.
 - assistance, capture and escape, Horror Reveals, and the Endgame;
 - a separate Endgame panel with multiple helpers and separate bonuses for both sides;
 - automatic changes to Love, Self-Loathing, and Weariness after rolls;
-- a Game Log synchronized between connected players, keeping the 20 most recent entries locally;
+- a Game Log synchronized between players, keeping the 10 most recent entries;
 - data synchronization within an Owlbear Rodeo room;
 - support for Owlbear Rodeo's light and dark themes, including live theme changes;
 - switching between Czech and English; the language choice is saved in the browser.
 
-The Game Log is not stored in room metadata. It is an ephemeral session log
-sent to currently connected players through Owlbear Rodeo broadcast messages.
+The Game Log is stored in room metadata, so the 10 most recent entries are
+available to players who join later. New entries are also sent to currently
+connected players through Owlbear Rodeo broadcast messages.
 
 ## Development status
 
