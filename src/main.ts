@@ -1,6 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk";
 import "./style.css";
-import { addAcquaintance, addFeedEntry, applyActionOutcome, applyFinaleOutcome, canEditLove, canEditServant, emptyState, epilogueOptions, mergeStateChanges, normalizeFeed, normalizeState, poolSize, removeAcquaintance as removeAcquaintanceState, rollDice, validStartingStats, wouldTriggerHorror } from "./state";
+import { addAcquaintance, addFeedEntry, applyActionOutcome, applyFinaleOutcome, canEditLove, canEditServant, emptyState, epilogueOptions, feedFromMetadata, mergeStateChanges, normalizeFeed, normalizeState, poolSize, removeAcquaintance as removeAcquaintanceState, rollDice, validStartingStats, wouldTriggerHorror } from "./state";
 import type { ActionKind, BonusKind, EpilogueKind, FeedEntry, GameState, Servant } from "./state";
 
 const KEY = "com.mujzivotspanem/state";
@@ -8,12 +8,14 @@ const FEED_KEY = "com.mujzivotspanem/feed";
 const FEED_PREFIX = "com.mujzivotspanem/feed/";
 const MAX_METADATA_BYTES = 12_000;
 const MAX_SAVE_ATTEMPTS = 3;
+const FEED_REFRESH_INTERVAL = 30_000;
 const app = document.querySelector<HTMLDivElement>("#app")!;
 
 let state = structuredClone(emptyState);
 let role: "GM" | "PLAYER" = "PLAYER";
 let playerId = "local";
 let feed: FeedEntry[] = [];
+let feedRefreshInProgress = false;
 let finaleCompleted = false;
 let view: { kind: "master" } | { kind: "servant"; id: string } | { kind: "acquaintance"; servantId: string; acquaintanceId?: string } | { kind: "finale"; servantId: string } | { kind: "create-servant" } | null = null;
 type Language = "cs" | "en";
@@ -104,7 +106,7 @@ function commandCard() {
 }
 
 function feedCard() {
-  return `<section class="card feed"><h2>${t("Záznam hry", "Game Log")}</h2>${feed.length ? feed.map((item) => `<p>${escapeHtml(item[language]).replace(/4̶/g, '<span class="dropped-die">4</span>').replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")}</p>`).join("") : `<p class="muted">${t("Zatím zde nejsou žádné akce.", "No actions yet.")}</p>`}</section>`;
+  return `<section class="card feed"><div class="section-title feed-title"><h2>${t("Záznam hry", "Game Log")}</h2><button id="refresh-feed" type="button" title="${t("Obnovit záznam hry", "Refresh game log")}" aria-label="${t("Obnovit záznam hry", "Refresh game log")}">↻</button></div>${feed.length ? feed.map((item) => `<p>${escapeHtml(item[language]).replace(/4̶/g, '<span class="dropped-die">4</span>').replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")}</p>`).join("") : `<p class="muted">${t("Zatím zde nejsou žádné akce.", "No actions yet.")}</p>`}</section>`;
 }
 
 function servantCard(servant: Servant) {
@@ -232,6 +234,23 @@ async function refreshState() {
   return state;
 }
 
+async function refreshFeed() {
+  if (feedRefreshInProgress) return;
+  feedRefreshInProgress = true;
+  try {
+    const metadata = await OBR.room.getMetadata();
+    const next = feedFromMetadata(metadata);
+    if (JSON.stringify(next) !== JSON.stringify(feed)) {
+      feed = next;
+      render();
+    }
+  } catch (error) {
+    console.error("Nepodařilo se obnovit záznam hry.", error);
+  } finally {
+    feedRefreshInProgress = false;
+  }
+}
+
 async function publish(build: () => string) {
   const originalLanguage = language;
   language = "cs";
@@ -269,13 +288,6 @@ async function trimFeedMetadata() {
   entries.forEach(([key]) => { if (!keepIds.has(key.slice(FEED_PREFIX.length))) update[key] = undefined; });
   if (metadata[FEED_KEY] !== undefined) update[FEED_KEY] = undefined;
   if (Object.keys(update).length) await OBR.room.setMetadata(update);
-}
-
-function feedFromMetadata(metadata: Record<string, unknown>) {
-  const individualEntries = Object.entries(metadata)
-    .filter(([key]) => key.startsWith(FEED_PREFIX))
-    .map(([, value]) => value);
-  return normalizeFeed([...(Array.isArray(metadata[FEED_KEY]) ? metadata[FEED_KEY] : []), ...individualEntries]);
 }
 
 function totalLove(servant: Servant) {
@@ -567,6 +579,7 @@ function bindEvents() {
   document.querySelector("[data-open-master]")?.addEventListener("click", () => { view = { kind: "master" }; render(); });
   document.querySelectorAll<HTMLElement>("[data-open-servant]").forEach((button) => button.addEventListener("click", () => { view = { kind: "servant", id: button.dataset.openServant! }; render(); }));
   document.querySelector("#save-master")?.addEventListener("click", () => void saveMaster());
+  document.querySelector("#refresh-feed")?.addEventListener("click", () => void refreshFeed());
   document.querySelector("#run-command")?.addEventListener("click", () => void runCommand());
   document.querySelectorAll<HTMLSelectElement>("[data-action-kind]").forEach((action) => {
     const target = document.querySelector<HTMLSelectElement>(`[data-action-target="${selectorValue(action.dataset.actionKind!)}"]`);
@@ -645,6 +658,7 @@ async function start() {
     }
     render();
   });
+  window.setInterval(() => void refreshFeed(), FEED_REFRESH_INTERVAL);
 }
 
 if (OBR.isAvailable) OBR.onReady(() => void start());

@@ -9,6 +9,7 @@ import {
   canEditServant,
   emptyState,
   epilogueOptions,
+  feedFromMetadata,
   mergeStateChanges,
   normalizeState,
   normalizeFeed,
@@ -41,6 +42,18 @@ test("záznam hry se sloučí bez duplicit a omezí na deset položek", () => {
   assert.equal(addFeedEntry(entries, entries[4])[0].id, "id-4");
   assert.equal(addFeedEntry(entries, { id: "id-10", createdAt: 10, cs: "cs-10", en: "en-10" }).length, 10);
   assert.deepEqual(normalizeFeed([{ id: "a", cs: "A", en: "A" }, { id: "a", cs: "dup", en: "dup" }]), [{ id: "a", createdAt: 0, cs: "A", en: "A" }]);
+});
+
+test("feed synchronization loads newer entries from room metadata", () => {
+  const oldEntry = { id: "old", createdAt: 1, cs: "Starý záznam", en: "Old entry" };
+  const newEntry = { id: "new", createdAt: 2, cs: "Nový záznam", en: "New entry" };
+  const result = feedFromMetadata({
+    "com.mujzivotspanem/feed/old": oldEntry,
+    "com.mujzivotspanem/feed/new": newEntry,
+  });
+
+  assert.deepEqual(result.map((entry) => entry.id), ["new", "old"]);
+  assert.equal(result[0].cs, "Nový záznam");
 });
 
 test("normalizace odmítne poškozené typy a omezí čísla", () => {

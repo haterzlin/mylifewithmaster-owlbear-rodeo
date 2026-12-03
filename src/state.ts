@@ -68,6 +68,13 @@ export function addFeedEntry(feed: FeedEntry[], entry: FeedEntry): FeedEntry[] {
   return [entry, ...feed.filter((item) => item.id !== entry.id)].slice(0, MAX_FEED_ENTRIES);
 }
 
+export function feedFromMetadata(metadata: Record<string, unknown>): FeedEntry[] {
+  const individualEntries = Object.entries(metadata)
+    .filter(([key]) => key.startsWith("com.mujzivotspanem/feed/"))
+    .map(([, value]) => value);
+  return normalizeFeed([...(Array.isArray(metadata["com.mujzivotspanem/feed"]) ? metadata["com.mujzivotspanem/feed"] : []), ...individualEntries]);
+}
+
 export function normalizeState(value: Partial<GameState> | undefined): GameState {
   const source = record(value);
   const master = record(source.master);

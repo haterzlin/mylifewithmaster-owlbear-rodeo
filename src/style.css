@@ -21,6 +21,8 @@ button:active { transform: translateY(1px); }
 #run-command + button { margin-left: 8px; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .section-title { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.feed-title h2 { margin-bottom: 0; }
+.feed-title button { padding: 2px 8px; font-size: 1.1rem; line-height: 1.2; }
 .character-list { display: grid; gap: 8px; }
 .character-list + h3 { margin-top: 20px; }
 .character { display: flex; justify-content: space-between; align-items: center; width: 100%; text-align: left; color: var(--color-text); background: color-mix(in srgb, var(--color-paper) 82%, var(--color-background)); border: 1px solid var(--color-border); }
