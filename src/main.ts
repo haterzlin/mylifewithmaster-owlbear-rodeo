@@ -458,10 +458,20 @@ async function runFinale(id: string) {
 
 async function saveMaster() {
   if (role !== "GM") return;
-  if (!await updateState((current) => ({ ...current, master: {
+  const baseMaster = structuredClone(state.master);
+  const baseEnvironment = state.environment;
+  const next = {
     name: formValue("#master-name"), description: formValue("#master-description"),
     reason: inputNumber(formValue('[name="master-reason"]')), fear: inputNumber(formValue('[name="master-fear"]')),
-  }, environment: formValue("#environment") }))) return;
+    environment: formValue("#environment"),
+  };
+  if (!await updateState((current) => ({ ...current, master: {
+    ...current.master,
+    name: next.name === baseMaster.name ? current.master.name : next.name,
+    description: next.description === baseMaster.description ? current.master.description : next.description,
+    reason: next.reason === baseMaster.reason ? current.master.reason : next.reason,
+    fear: next.fear === baseMaster.fear ? current.master.fear : next.fear,
+  }, environment: next.environment === baseEnvironment ? current.environment : next.environment }))) return;
 }
 
 async function saveServant(id: string) {
@@ -469,21 +479,28 @@ async function saveServant(id: string) {
   const servant = state.servants.find((item) => item.id === id);
   const currentRole = await OBR.player.getRole();
   if (!servant || !canEditServant(currentRole, playerId, servant)) return;
+  const baseServant = structuredClone(servant);
   const value = (name: string) => document.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${selectorValue(name)}"]`)?.value.trim() ?? "";
   const next = {
     name: value("name"), background: value("background"), moreHuman: value("moreHuman"), lessHuman: value("lessHuman"),
-    selfHatred: currentRole === "GM" ? inputNumber(value("selfHatred")) : servant.selfHatred,
-    fatigue: currentRole === "GM" ? inputNumber(value("fatigue")) : servant.fatigue,
-    acquaintances: servant.acquaintances.map((link) => ({ ...link, love: canEditLove(currentRole) ? inputNumber(document.querySelector<HTMLInputElement>(`[data-love="${selectorValue(id)}"][data-acquaintance="${selectorValue(link.id)}"]`)?.value ?? "") : link.love })),
+    selfHatred: currentRole === "GM" ? inputNumber(value("selfHatred")) : baseServant.selfHatred,
+    fatigue: currentRole === "GM" ? inputNumber(value("fatigue")) : baseServant.fatigue,
+    acquaintances: baseServant.acquaintances.map((link) => ({ ...link, love: canEditLove(currentRole) ? inputNumber(document.querySelector<HTMLInputElement>(`[data-love="${selectorValue(id)}"][data-acquaintance="${selectorValue(link.id)}"]`)?.value ?? "") : link.love })),
   };
   if (!await updateState((current) => ({
     ...current,
     servants: current.servants.map((item) => item.id === id ? {
       ...item,
-      ...next,
+      name: next.name === baseServant.name ? item.name : next.name,
+      background: next.background === baseServant.background ? item.background : next.background,
+      moreHuman: next.moreHuman === baseServant.moreHuman ? item.moreHuman : next.moreHuman,
+      lessHuman: next.lessHuman === baseServant.lessHuman ? item.lessHuman : next.lessHuman,
+      selfHatred: next.selfHatred === baseServant.selfHatred ? item.selfHatred : next.selfHatred,
+      fatigue: next.fatigue === baseServant.fatigue ? item.fatigue : next.fatigue,
       acquaintances: item.acquaintances.map((link) => {
+        const baseLink = baseServant.acquaintances.find((candidate) => candidate.id === link.id);
         const edited = next.acquaintances.find((candidate) => candidate.id === link.id);
-        return edited && edited.love !== link.love ? { ...link, love: edited.love } : link;
+        return baseLink && edited && edited.love !== baseLink.love ? { ...link, love: edited.love } : link;
       }),
     } : item),
   }))) return;

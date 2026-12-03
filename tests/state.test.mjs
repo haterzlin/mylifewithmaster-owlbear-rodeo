@@ -136,6 +136,29 @@ test("sloučení změn zachová souběžné změny Pána, služebníka a známos
   assert.equal(result.servants[0].acquaintances[0].description, "Nový popis");
 });
 
+test("uložení starého formuláře nepřepíše mezitím změněné statistiky", () => {
+  const base = { ...emptyState, master: { ...emptyState.master }, servants: [{ ...servant }] };
+  // Formulář byl otevřen nad base, ale uživatel v něm změnil pouze popis.
+  const changed = {
+    ...base,
+    master: { ...base.master, description: "Nový popis Pána" },
+    servants: [{ ...base.servants[0], background: "Nové pozadí" }],
+  };
+  const latest = {
+    ...base,
+    master: { ...base.master, fear: 4 },
+    servants: [{ ...base.servants[0], selfHatred: 5, fatigue: 2 }],
+  };
+
+  const result = mergeStateChanges(base, changed, latest);
+
+  assert.equal(result.master.description, "Nový popis Pána");
+  assert.equal(result.master.fear, 4);
+  assert.equal(result.servants[0].background, "Nové pozadí");
+  assert.equal(result.servants[0].selfHatred, 5);
+  assert.equal(result.servants[0].fatigue, 2);
+});
+
 test("sloučení nerozbije souběžné přidání ani úpravu známosti", () => {
   const link = { id: "acq-1", name: "Mlynář", love: 1, description: "" };
   const base = { ...emptyState, servants: [{ ...servant, acquaintances: [link] }] };
